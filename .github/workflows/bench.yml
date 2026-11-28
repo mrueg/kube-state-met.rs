@@ -3,7 +3,12 @@ name: bench
 # commit). Separate from ci.yml: they take long and their numbers are noisy on
 # shared runners, so they report and never fail on a slowdown. Compare Go and
 # Rust within one run, not across runs. They run on main, on demand, and on
-# pull requests labelled "bench" (the kind+kwok job takes about an hour).
+# pull requests labelled "bench" (about 30 minutes).
+#
+# Each benchmark runs on RUNS runners in parallel (a matrix; hosted runners
+# get different CPUs), and each runner measures ROUNDS times, alternating
+# whether Go or Rust goes first. The report job merges every sample: medians,
+# and per-round Go/Rust ratios as median with min-max.
 on:
   push:
     branches: [main]
@@ -21,6 +26,11 @@ jobs:
     # micro-benchmarks.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'bench')
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -33,18 +43,23 @@ jobs:
         with:
           go-version-file: kube-state-metrics-go/go.mod
           cache-dependency-path: kube-state-metrics-go/go.sum
-      - run: bench/run.sh --scales 1000,10000 --scrapes 30
+      # The criterion micro-benchmarks run on the first runner only.
+      - run: >-
+          bench/run.sh --scales 1000,10000 --scrapes 30 --rounds 3
+          --json bench-out/bench.json --out bench-out/RESULTS.md
+          ${{ matrix.run != 1 && '--no-micro' || '' }}
         env:
           KSM_GO_SRC: kube-state-metrics-go
-      - run: cat bench/RESULTS.md >> "$GITHUB_STEP_SUMMARY"
+      - run: if [ -f bench-out/RESULTS.md ]; then cat bench-out/RESULTS.md >> "$GITHUB_STEP_SUMMARY"; fi
+        if: always()
+      - run: if [ -f target/criterion-summary.txt ]; then cp target/criterion-summary.txt bench-out/; fi
         if: always()
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: bench-results
-          path: |
-            bench/RESULTS.md
-            target/criterion-summary.txt
+          name: bench-run-${{ matrix.run }}
+          path: bench-out/
+          if-no-files-found: ignore
   bench-kind-kwok:
     # The same comparison against a real, highly available API server: a kind
     # cluster with 3 control-plane nodes and kwok simulating 100 nodes with
@@ -53,6 +68,10 @@ jobs:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'bench')
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -68,7 +87,9 @@ jobs:
       # Four kind nodes exhaust the runner's default inotify limits, and the
       # last kubelet fails to start (kind's known issue "too many open files").
       - run: sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
-      - run: tools/kind-kwok-bench/run.sh --pods 10000 --scrapes 30
+      - run: >-
+          tools/kind-kwok-bench/run.sh --pods 10000 --scrapes 30 --rounds 3
+          --json bench-out/kind-kwok.json
         env:
           KSM_GO_SRC: kube-state-metrics-go
           KIND_LOGS: kind-logs
@@ -77,11 +98,49 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: bench-kind-kwok-results
-          path: bench/RESULTS-kind-kwok.md
+          name: bench-kind-kwok-run-${{ matrix.run }}
+          path: bench-out/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: kind-logs
+          name: kind-logs-${{ matrix.run }}
           path: kind-logs
           if-no-files-found: ignore
+  report:
+    # Merges the samples of every runner into RESULTS.md and
+    # RESULTS-kind-kwok.md (artifact bench-results; copy them to bench/).
+    # Runs when some runners failed too, with the samples that are there.
+    needs: [bench, bench-kind-kwok]
+    if: always() && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'bench'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/bench/go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bench-*run-*
+          path: runs
+      - name: merge
+        run: |
+          shopt -s nullglob
+          fake=(runs/bench-run-*/bench.json)
+          kind=(runs/bench-kind-kwok-run-*/kind-kwok.json)
+          micro=(runs/bench-run-*/criterion-summary.txt)
+          (cd tools/bench && go build -o ../../ksm-bench .)
+          if (( ${#fake[@]} )); then
+            ./ksm-bench -out merged/RESULTS.md ${micro:+-micro "${micro[0]}"} -merge "${fake[@]}"
+            cat merged/RESULTS.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if (( ${#kind[@]} )); then
+            ./ksm-bench -out merged/RESULTS-kind-kwok.md -merge "${kind[@]}"
+            cat merged/RESULTS-kind-kwok.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          (( ${#fake[@]} + ${#kind[@]} ))
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bench-results
+          path: merged/

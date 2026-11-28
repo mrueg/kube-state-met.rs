@@ -5,14 +5,14 @@
 # thousands of pods exist without running containers.
 #
 # Both binaries run on the host against the cluster, one after the other,
-# and are measured by bench/bench.py (sync time, scrape latency, gzip,
+# and are measured by tools/bench (sync time, scrape latency, gzip,
 # throughput, CPU, memory). The cluster is created for the run and deleted
 # afterwards (KEEP=1 keeps it); no other cluster is touched.
 #
-# Usage: tools/kind-kwok-bench/run.sh [--pods 5000] [bench.py options...]
+# Usage: tools/kind-kwok-bench/run.sh [--pods 5000] [tools/bench options...]
 # Env:   CLUSTER (default ksm-bench), KWOK_VERSION (default v0.7.0), KEEP=1,
 #        KIND_LOGS (where `kind export logs` writes on failure)
-# Needs: kind, kubectl, docker, go, cargo, python3, curl.
+# Needs: kind, kubectl, docker, go, cargo.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -99,56 +99,60 @@ if ! kubectl -n kube-system rollout status deployment/kwok-controller --timeout=
 fi
 
 echo "== $NODES fake nodes, $PODS pods in $DEPLOYMENTS deployments, $SERVICES services, $CONFIGMAPS configmaps, $SECRETS secrets"
-python3 - "$NODES" "$DEPLOYMENTS" "$SERVICES" "$CONFIGMAPS" "$SECRETS" "$NAMESPACES" "$PODS" > "$work/objects.yaml" <<'EOF'
-import sys
-nodes, deps, svcs, cms, secrets, nss, pods = map(int, sys.argv[1:])
-out = []
-for i in range(nodes):
-    out.append(f"""apiVersion: v1
+{
+  for (( i = 0; i < NODES; i++ )); do
+    cat <<EOF
+---
+apiVersion: v1
 kind: Node
 metadata:
-  name: kwok-node-{i}
-  annotations: {{node.alpha.kubernetes.io/ttl: "0", kwok.x-k8s.io/node: fake}}
-  labels: {{kubernetes.io/hostname: kwok-node-{i}, kubernetes.io/os: linux, kubernetes.io/arch: amd64, type: kwok}}
+  name: kwok-node-$i
+  annotations: {node.alpha.kubernetes.io/ttl: "0", kwok.x-k8s.io/node: fake}
+  labels: {kubernetes.io/hostname: kwok-node-$i, kubernetes.io/os: linux, kubernetes.io/arch: amd64, type: kwok}
 spec:
-  taints: [{{effect: NoSchedule, key: kwok.x-k8s.io/node, value: fake}}]
+  taints: [{effect: NoSchedule, key: kwok.x-k8s.io/node, value: fake}]
 status:
-  allocatable: {{cpu: "64", memory: 256Gi, pods: "110"}}
-  capacity: {{cpu: "64", memory: 256Gi, pods: "110"}}""")
-for n in range(nss):
-    out.append(f"apiVersion: v1\nkind: Namespace\nmetadata:\n  name: bench-{n}")
-left = pods
-for i in range(deps):
-    replicas = min(10, left)
-    left -= replicas
-    out.append(f"""apiVersion: apps/v1
+  allocatable: {cpu: "64", memory: 256Gi, pods: "110"}
+  capacity: {cpu: "64", memory: 256Gi, pods: "110"}
+EOF
+  done
+  for (( n = 0; n < NAMESPACES; n++ )); do
+    printf -- '---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: bench-%d\n' "$n"
+  done
+  left=$PODS
+  for (( i = 0; i < DEPLOYMENTS; i++ )); do
+    replicas=$(( left < 10 ? left : 10 ))
+    left=$(( left - replicas ))
+    cat <<EOF
+---
+apiVersion: apps/v1
 kind: Deployment
-metadata: {{name: app-{i}, namespace: bench-{i % nss}, labels: {{app: app-{i}}}}}
+metadata: {name: app-$i, namespace: bench-$(( i % NAMESPACES )), labels: {app: app-$i}}
 spec:
-  replicas: {replicas}
-  selector: {{matchLabels: {{app: app-{i}}}}}
+  replicas: $replicas
+  selector: {matchLabels: {app: app-$i}}
   template:
-    metadata: {{labels: {{app: app-{i}, bench: kwok}}}}
+    metadata: {labels: {app: app-$i, bench: kwok}}
     spec:
-      nodeSelector: {{type: kwok}}
-      tolerations: [{{key: kwok.x-k8s.io/node, operator: Exists, effect: NoSchedule}}]
+      nodeSelector: {type: kwok}
+      tolerations: [{key: kwok.x-k8s.io/node, operator: Exists, effect: NoSchedule}]
       containers:
         - name: app
           image: registry.k8s.io/pause:3.10
-          resources: {{requests: {{cpu: 10m, memory: 16Mi}}, limits: {{memory: 32Mi}}}}""")
-for i in range(svcs):
-    out.append(f"""apiVersion: v1
-kind: Service
-metadata: {{name: svc-{i}, namespace: bench-{i % nss}}}
-spec:
-  selector: {{app: app-{i}}}
-  ports: [{{port: 80}}]""")
-for i in range(cms):
-    out.append(f"apiVersion: v1\nkind: ConfigMap\nmetadata: {{name: cm-{i}, namespace: bench-{i % nss}}}\ndata: {{key: value}}")
-for i in range(secrets):
-    out.append(f"apiVersion: v1\nkind: Secret\nmetadata: {{name: secret-{i}, namespace: bench-{i % nss}}}\nstringData: {{key: value}}")
-print("\n---\n".join(out))
+          resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 32Mi}}
 EOF
+  done
+  for (( i = 0; i < SERVICES; i++ )); do
+    printf -- '---\napiVersion: v1\nkind: Service\nmetadata: {name: svc-%d, namespace: bench-%d}\nspec:\n  selector: {app: app-%d}\n  ports: [{port: 80}]\n' \
+      "$i" $(( i % NAMESPACES )) "$i"
+  done
+  for (( i = 0; i < CONFIGMAPS; i++ )); do
+    printf -- '---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: cm-%d, namespace: bench-%d}\ndata: {key: value}\n' "$i" $(( i % NAMESPACES ))
+  done
+  for (( i = 0; i < SECRETS; i++ )); do
+    printf -- '---\napiVersion: v1\nkind: Secret\nmetadata: {name: secret-%d, namespace: bench-%d}\nstringData: {key: value}\n' "$i" $(( i % NAMESPACES ))
+  done
+} > "$work/objects.yaml"
 kubectl apply --server-side -f "$work/objects.yaml" >/dev/null
 
 echo "== waiting for $PODS pods to run"

@@ -82,7 +82,10 @@ control-plane nodes, with kwok simulating the nodes and pods. It writes
 - plain-text throughput is 3.4x higher;
 - peak memory is about the same (within 5%).
 
-Both benchmarks run in the [bench workflow](.github/workflows/bench.yml).
+Both benchmarks run in the [bench workflow](.github/workflows/bench.yml), each on five runners at once with three
+rounds per runner (`--rounds`). Go and Rust alternate which runs first in each round. A report job merges the samples
+(`tools/bench -merge`): every column is a median, and each Go/Rust ratio is the median of the per-round ratios, with its
+min-max range.
 
 ## Known differences from the Go original
 

@@ -552,7 +552,7 @@ async fn collection(
                             }
                         }
                         // A reader that fell behind would silently get less
-                        // work: end its watch and say so (bench.py fails the run).
+                        // work: end its watch and say so (tools/bench fails the run).
                         Ok(Err(RecvError::Lagged(n))) => {
                             eprintln!("fake-apiserver: churn watch lagged, dropped {n} events");
                             break;
