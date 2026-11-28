@@ -48,8 +48,10 @@ The upstream manifests and RBAC in `../kube-state-metrics/examples/standard` wor
   upstream store tests with Go's real output (267 cases, all 40 stores), label helpers (911), float
   formatting (3203), quantities (813), custom resource state (240 families, 84 configs), flect (212), CLI and
   options (529). Regenerate with `tools/golden-go/*/run.sh`.
-- **Side by side**: `tools/app-cases/compare.py [flags]` runs the Go and Rust binaries against the fake API
-  server and compares every family (same HELP/TYPE and order, same lines in any order).
+- **Side by side**: `devtool compare [flags]` runs the Go and Rust binaries against the fake API server and
+  compares every family (same HELP/TYPE and order, same lines in any order). `devtool live` does the same against
+  a live cluster (read-only), `devtool timeouts` compares the server timeouts. Build it with
+  `go build -C tools/devtool -o ../../target/devtool .`; `target/devtool help` lists its commands.
 - **Recorded HTTP cases**: `tools/app-cases/record.sh` records the Go binary with
   [rust-anything](https://crates.io/crates/rust-anything); `tools/app-cases/record.sh replay` replays the Rust
   binary against them (`rust/app-cases/`).

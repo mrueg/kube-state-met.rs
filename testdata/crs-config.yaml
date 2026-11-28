@@ -1,5 +1,5 @@
 # Custom resource state config for the CRS app cases:
-#   tools/app-cases/compare.py --custom-resource-state-config-file=testdata/crs-config.yaml
+#   target/devtool compare --custom-resource-state-config-file=testdata/crs-config.yaml
 kind: CustomResourceStateMetrics
 spec:
   resources:

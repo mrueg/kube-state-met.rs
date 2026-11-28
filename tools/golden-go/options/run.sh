@@ -29,4 +29,5 @@ for shell in bash zsh fish; do
   (cd / && "$bin" completion "$shell" > "$texts/completion.$shell")
 done
 
-python3 -I "$here/gen_cases.py" "$bin" "$work/harness" "$root/crates/ksm/tests"
+go build -C "$root/tools/devtool" -o "$work/devtool" .
+"$work/devtool" cli-cases "$bin" "$work/harness" "$root/crates/ksm/tests"

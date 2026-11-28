@@ -15,16 +15,29 @@ cd "$work/internal/store"
 
 cp "$here/zz_golden.go" "$here/zz_units_test.go" .
 
+# Edits a file in place with sed (portable: no -i).
+sed_edit() {
+  local f="$1"; shift
+  sed "$@" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+}
+
 # Extra fields on the test case, and the recording hook at the start of run().
-perl -0pi -e 's/(\tHeaders              \[\]string\n)/$1\tgoldenFn             string\n\tgoldenAnn            []string\n\tgoldenLab            []string\n\tgoldenHeaders        []string\n\tgoldenSet            bool\n/' testutils.go
-perl -0pi -e 's/(func \(testCase \*generateMetricsTestCase\) run\(\) error \{\n)/$1\ttestCase.recordGolden()\n/' testutils.go
+# (A backslash keeps the leading tab of appended lines.)
+sed_edit testutils.go -e '/^	Headers              \[\]string$/a\
+\	goldenFn             string\
+\	goldenAnn            []string\
+\	goldenLab            []string\
+\	goldenHeaders        []string\
+\	goldenSet            bool
+' -e '/^func (testCase \*generateMetricsTestCase) run() error {$/a\
+\	testCase.recordGolden()
+'
 
 # Remember which family function and allow lists each case was run with.
 for f in *_test.go; do
-  perl -pi -e '
-    s/c\.Func = generator\.ComposeMetricGenFuncs\((\w+)\(([^,()]*), ([^()]*)\)\)\s*$/c.Func = generator.ComposeMetricGenFuncs($1($2, $3)); c.goldenFn, c.goldenAnn, c.goldenLab, c.goldenSet = "$1", $2, $3, true; c.goldenHeaders = generator.ExtractMetricFamilyHeaders($1($2, $3))\n/;
-    s/c\.Func = generator\.ComposeMetricGenFuncs\((\w+)\)\s*$/c.Func = generator.ComposeMetricGenFuncs($1); c.goldenFn, c.goldenSet = "$1", true; c.goldenHeaders = generator.ExtractMetricFamilyHeaders($1)\n/;
-  ' "$f"
+  sed_edit "$f" -E \
+    -e 's/c\.Func = generator\.ComposeMetricGenFuncs\(([[:alnum:]_]+)\(([^,()]*), ([^()]*)\)\)[[:space:]]*$/c.Func = generator.ComposeMetricGenFuncs(\1(\2, \3)); c.goldenFn, c.goldenAnn, c.goldenLab, c.goldenSet = "\1", \2, \3, true; c.goldenHeaders = generator.ExtractMetricFamilyHeaders(\1(\2, \3))/' \
+    -e 's/c\.Func = generator\.ComposeMetricGenFuncs\(([[:alnum:]_]+)\)[[:space:]]*$/c.Func = generator.ComposeMetricGenFuncs(\1); c.goldenFn, c.goldenSet = "\1", true; c.goldenHeaders = generator.ExtractMetricFamilyHeaders(\1)/'
 done
 
 mkdir -p "$(dirname "$out")"; rm -f "$out.tmp"
