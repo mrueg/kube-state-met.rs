@@ -67,22 +67,22 @@ fake API server:
 - CPU under a steady load of pod watch events (`--churn`);
 - criterion micro-benchmarks (`cargo bench -p ksm-stores`).
 
-At 10k pods on a 4-CPU GitHub Actions runner, compared with Go:
-- sync is 2.6x faster;
-- scrapes are 6.2x faster (p50 36 ms against 224 ms);
-- gzip scrapes are 2.2x faster, for slightly less CPU;
-- plain-text throughput is 3.2x higher;
-- peak memory is 1.55x lower;
+At 10k pods on 4-CPU GitHub Actions runners (medians of 15 rounds), compared with Go:
+- sync is 4.2x faster;
+- scrapes are 7.4x faster (p50 28 ms against 210 ms);
+- gzip scrapes are 2.1x faster, for 1.2x less CPU;
+- plain-text throughput is 2.5x higher;
+- peak memory is 1.5x lower;
 - CPU under 1000 pod events per second is about a third.
 
 `tools/kind-kwok-bench/run.sh` runs the same comparison against a real HA API server: a kind cluster with three
 control-plane nodes, with kwok simulating the nodes and pods. It writes
 [bench/RESULTS-kind-kwok.md](bench/RESULTS-kind-kwok.md). With 10k pods there, compared with Go:
 - sync takes the same time (the API server's list time dominates; Go lists in protobuf, Rust in JSON);
-- scrapes are 7.6x faster (p50 32 ms against 245 ms);
-- gzip scrapes are 1.9x faster;
-- plain-text throughput is 3.4x higher;
-- peak memory is about the same (within 5%).
+- scrapes are 6.9x faster (p50 28 ms against 189 ms);
+- gzip scrapes are 2.0x faster;
+- plain-text throughput is 2.7x higher;
+- peak memory is about 10% lower.
 
 Both benchmarks run in the [bench workflow](.github/workflows/bench.yml), each on five runners at once with three
 rounds per runner (`--rounds`). Go and Rust alternate which runs first in each round. A report job merges the samples
