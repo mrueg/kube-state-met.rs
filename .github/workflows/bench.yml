@@ -12,6 +12,8 @@ name: bench
 on:
   push:
     branches: [main]
+    # Results and docs alone don't change what is measured.
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:

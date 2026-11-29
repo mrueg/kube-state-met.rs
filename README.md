@@ -84,6 +84,11 @@ control-plane nodes, with kwok simulating the nodes and pods. It writes
 - plain-text throughput is 2.7x higher;
 - peak memory is about 10% lower.
 
+`tools/kind-kwok-bench/encoding.sh` measures what protobuf to the API server is worth
+([bench/RESULTS-encoding.md](bench/RESULTS-encoding.md)). At 10k pods, Go needs protobuf: asking for JSON, it syncs 3x
+slower on 3.2x the CPU. Rust with JSON syncs in 0.91 s on 1.25 s of CPU, against Go's 0.78 s on 1.00 s with protobuf,
+and receives about 30% more bytes (3.9 MB against 2.8 MB, gzipped).
+
 Both benchmarks run in the [bench workflow](.github/workflows/bench.yml), each on five runners at once with three
 rounds per runner (`--rounds`). Go and Rust alternate which runs first in each round. A report job merges the samples
 (`tools/bench -merge`): every column is a median, and each Go/Rust ratio is the median of the per-round ratios, with its
