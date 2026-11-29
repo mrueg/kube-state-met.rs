@@ -4,9 +4,11 @@
 # each started against the same kind + kwok cluster (cluster.sh, one control
 # plane so a single API server serves every request). Per run it records the
 # API server's CPU from start until all pods are in /metrics plus a settle
-# period (minus its idle rate), the bytes it sent (watch events and list
-# responses, before compression), the bytes kube-state-metrics received on its connections (ss),
-# its CPU and the sync time. Rounds rotate the order.
+# period (minus its idle rate), the bytes kube-state-metrics received on its
+# connections (ss: what crossed the wire, gzipped by the API server for lists
+# and watches alike), its CPU and the sync time. Rounds rotate the order.
+# (The API server's own size metrics are not used: watch event sizes are
+# before compression, list response sizes after.)
 #
 # Usage: tools/kind-kwok-bench/encoding.sh [--pods 5000] [--rounds 3] [--settle 10] [--out FILE]
 # Env:   KSM_GO_SRC (default ../kube-state-metrics), RUST_BIN (a built binary instead of
@@ -52,13 +54,6 @@ source tools/kind-kwok-bench/cluster.sh
 apiserver_metrics() { kubectl get --raw /metrics; }
 # CPU seconds of the API server process.
 api_cpu() { apiserver_metrics | awk '$1 == "process_cpu_seconds_total" { print $2 }'; }
-# Bytes the API server sent: watch event sizes plus list response sizes.
-api_bytes() {
-  apiserver_metrics | awk '
-    $1 ~ /^apiserver_watch_events_sizes_sum/ { s += $2 }
-    $1 ~ /^apiserver_response_sizes_sum/ && $1 ~ /verb="LIST"/ { s += $2 }
-    END { printf "%.0f\n", s }'
-}
 proc_cpu() { awk '{ printf "%.2f\n", ($14 + $15) / 100 }' "/proc/$1/stat"; }
 # Bytes received on the process' open TCP connections (ss; rchar would miss
 # recv(2), which Rust's sockets use).
@@ -71,7 +66,7 @@ proc_rx() {
 pods_in_metrics() { curl -s "http://127.0.0.1:$1/metrics" 2>/dev/null | grep -c '^kube_pod_info{' || true; }
 
 results="$work/results.tsv"
-printf 'variant\tround\tsync_s\tapi_cpu_s\tapi_mb\tksm_read_mb\tksm_cpu_s\n' > "$results"
+printf 'variant\tround\tsync_s\tapi_cpu_s\tksm_received_mb\tksm_cpu_s\n' > "$results"
 
 measure() {
   local variant="$1" round="$2" port=18080 tport=18081
@@ -79,8 +74,8 @@ measure() {
   local c0 c1 idle
   c0=$(api_cpu); sleep 10; c1=$(api_cpu)
   idle=$(awk -v a="$c0" -v b="$c1" 'BEGIN { print (b - a) / 10 }')
-  local cpu0 bytes0 t0 pid
-  cpu0=$(api_cpu); bytes0=$(api_bytes)
+  local cpu0 t0 pid
+  cpu0=$(api_cpu)
   t0=$(date +%s.%N)
   "$bins/$variant" --kubeconfig "$KUBECONFIG" --port $port --telemetry-port $tport \
     --host 127.0.0.1 --telemetry-host 127.0.0.1 > "$work/$variant-$round.log" 2>&1 &
@@ -97,16 +92,15 @@ measure() {
   done
   local t1; t1=$(date +%s.%N)
   sleep "$SETTLE"
-  local t2 cpu1 bytes1 kcpu kread
+  local t2 cpu1 kcpu kread
   t2=$(date +%s.%N)
   kcpu=$(proc_cpu $pid); kread=$(proc_rx $pid)
-  cpu1=$(api_cpu); bytes1=$(api_bytes)
+  cpu1=$(api_cpu)
   kill $pid; wait $pid 2>/dev/null || true
   awk -v OFS='\t' -v v="$variant" -v r="$round" -v t0="$t0" -v t1="$t1" -v t2="$t2" \
-      -v c0="$cpu0" -v c1="$cpu1" -v idle="$idle" -v b0="$bytes0" -v b1="$bytes1" \
-      -v kc="$kcpu" -v kr="$kread" 'BEGIN {
-    printf "%s\t%d\t%.2f\t%.2f\t%.1f\t%.1f\t%.2f\n", v, r, t1 - t0, (c1 - c0) - idle * (t2 - t0),
-      (b1 - b0) / 1e6, kr / 1e6, kc }' | tee -a "$results"
+      -v c0="$cpu0" -v c1="$cpu1" -v idle="$idle" -v kc="$kcpu" -v kr="$kread" 'BEGIN {
+    printf "%s\t%d\t%.2f\t%.2f\t%.1f\t%.2f\n", v, r, t1 - t0, (c1 - c0) - idle * (t2 - t0), kr / 1e6, kc }' |
+    tee -a "$results"
 }
 
 variants=(go-protobuf go-json rust-json)
@@ -121,14 +115,14 @@ report() {
   echo "# Protobuf vs JSON to the API server"
   echo
   echo "Cluster: $source. $ROUNDS rounds, order rotated; each run lasts until all pods are in /metrics, plus ${SETTLE}s."
-  echo "API server CPU is the run's CPU minus the idle rate measured just before it; bytes sent are watch events"
-  echo "plus list responses, before compression; kube-state-metrics' bytes received are counted per TCP connection (after compression)."
+  echo "API server CPU is the run's CPU minus the idle rate measured just before it (noisy at this size);"
+  echo "kube-state-metrics' bytes received are counted per TCP connection, as gzipped on the wire."
   echo
-  echo "| | sync (s) | API server CPU (s) | API server sent (MB) | KSM read (MB) | KSM CPU (s) |"
-  echo "|---|---|---|---|---|---|"
+  echo "| | sync (s) | API server CPU (s) | KSM received (MB) | KSM CPU (s) |"
+  echo "|---|---|---|---|---|"
   for v in "${variants[@]}"; do
     printf '| %s ' "$v"
-    for col in 3 4 5 6 7; do
+    for col in 3 4 5 6; do
       awk -F'\t' -v v="$v" -v c=$col 'NR > 1 && $1 == v { print $c }' "$results" | sort -g |
         awk '{ a[NR] = $1 } END { m = (NR % 2) ? a[(NR + 1) / 2] : (a[NR / 2] + a[NR / 2 + 1]) / 2; printf "| %s ", m }'
     done
