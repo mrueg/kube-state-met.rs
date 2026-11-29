@@ -1,0 +1,50 @@
+name: encoding
+# Protobuf vs JSON to the API server (tools/kind-kwok-bench/encoding.sh):
+# Go as released, Go asking for JSON, and Rust, against one kind + kwok
+# cluster. Run by hand; the report lands in the step summary and the
+# encoding-results artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      pods:
+        description: Pods on kwok nodes
+        default: "10000"
+      rounds:
+        description: Rounds (order rotated)
+        default: "3"
+jobs:
+  encoding:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: kubernetes/kube-state-metrics
+          ref: 46cd52ff39af128e15e64ffd8ba8c75eb6f5a213 # the ported commit
+          path: kube-state-metrics-go
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: kube-state-metrics-go/go.mod
+          cache-dependency-path: kube-state-metrics-go/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+      # Kind's known issue "too many open files" with the default inotify limits.
+      - run: sudo sysctl -w fs.inotify.max_user_watches=524288 fs.inotify.max_user_instances=512
+      - name: Compare
+        env:
+          KSM_GO_SRC: kube-state-metrics-go
+          KIND_LOGS: kind-logs
+        run: |
+          mkdir -p encoding-out
+          tools/kind-kwok-bench/encoding.sh --pods "${{ inputs.pods }}" --rounds "${{ inputs.rounds }}" \
+            --out encoding-out/ENCODING.md
+          cat encoding-out/ENCODING.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: encoding-results
+          path: encoding-out/
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: kind-logs
+          path: kind-logs/
