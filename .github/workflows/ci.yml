@@ -28,3 +28,33 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo install rust-anything --locked
       - run: tools/app-cases/record.sh replay
+  go-tools:
+    # The Go side tools (tools/bench, tools/devtool): stdlib only.
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        module: [tools/bench, tools/devtool]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache: false
+      - working-directory: ${{ matrix.module }}
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -d .; exit 1; }
+          go vet ./...
+          go build -o /dev/null .
+  docker:
+    # Builds the image for both architectures (cross-compiled with cargo-zigbuild); nothing is pushed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
