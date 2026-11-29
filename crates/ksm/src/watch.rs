@@ -62,6 +62,8 @@ impl ScopeApi for ClusterResourceScope {
 #[derive(Clone)]
 pub struct WatchSettings {
     pub client: kube::Client,
+    /// client-go's client-side rate limit for `client` (`crate::throttle`).
+    pub throttle: crate::throttle::Throttle,
     pub field_selector: String,
     pub sharding: Sharding,
     pub use_api_server_cache: bool,
@@ -91,6 +93,11 @@ where
             use_api_server_cache: s.use_api_server_cache,
             metrics: s.metrics.clone(),
             go_type,
+            throttle: s.throttle.clone(),
+            throttle_key: crate::throttle::client_key(
+                api.resource_url(),
+                go_type == crate::watch_dynamic::GO_TYPE,
+            ),
         };
         return crate::limited::stream(api, cfg).boxed();
     }

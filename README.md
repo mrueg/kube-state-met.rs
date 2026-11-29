@@ -94,8 +94,8 @@ min-max range.
 See the ADRs in [docs/port/DECISIONS.md](docs/port/DECISIONS.md). In short: no `go_*` telemetry metrics and no
 pprof; `--auto-gomemlimit*` are accepted and ignored; JSON instead of protobuf to the API server; rustls has no
 TLS 1.0/1.1, CBC suites or P-521; log lines keep klog's layout but not its exact text; cobra's hidden
-`__complete` command (dynamic shell completion) is not implemented; no client-side API rate limit (client-go: QPS 5,
-burst 10); the telemetry port answers protobuf requests with text; label values with invalid UTF-8 arrive as U+FFFD
+`__complete` command (dynamic shell completion) is not implemented; the
+telemetry port answers protobuf requests with text; label values with invalid UTF-8 arrive as U+FFFD
 through JSON, where Go's protobuf client keeps the raw bytes.
 
 ## License

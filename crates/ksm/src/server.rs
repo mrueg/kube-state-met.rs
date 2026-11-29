@@ -367,6 +367,7 @@ pub async fn run(
     let _stores_guard = stores_cancel.clone().drop_guard();
     let settings = WatchSettings {
         client: client.clone(),
+        throttle: crate::throttle::Throttle::default(),
         field_selector: merged,
         sharding: Sharding::new(opts.shard, opts.total_shards),
         use_api_server_cache: opts.use_api_server_cache,

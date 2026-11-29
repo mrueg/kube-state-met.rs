@@ -24,6 +24,9 @@ pub struct Limited {
     pub use_api_server_cache: bool,
     pub metrics: ListWatchMetrics,
     pub go_type: &'static str,
+    /// Lists wait for client-go's client-side rate limit; watches do not.
+    pub throttle: crate::throttle::Throttle,
+    pub throttle_key: String,
 }
 
 enum Phase<K> {
@@ -140,6 +143,7 @@ where
     let req = http::Request::get(url)
         .body(Vec::new())
         .map_err(kube::Error::HttpError)?;
+    cfg.throttle.wait(&cfg.throttle_key).await;
     let res = api
         .clone()
         .into_client()
@@ -210,6 +214,8 @@ mod tests {
             use_api_server_cache: true,
             metrics: ListWatchMetrics::new(&registry),
             go_type: "*v1.Pod",
+            throttle: crate::throttle::Throttle::default(),
+            throttle_key: "api/v1".into(),
         };
         let mut s = std::pin::pin!(stream(Api::<Pod>::all(client), limited));
         let mut names = Vec::new();

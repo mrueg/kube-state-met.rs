@@ -18,6 +18,7 @@ mod process;
 mod reload;
 mod server;
 mod telemetry;
+mod throttle;
 mod watch;
 mod watch_dynamic;
 mod web;
