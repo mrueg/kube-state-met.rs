@@ -23,6 +23,12 @@ mod watch;
 mod watch_dynamic;
 mod web;
 
+/// mimalloc for every build: the release image links musl, whose allocator
+/// is slow under many threads, and the benchmarks run on glibc; one allocator
+/// keeps both the same.
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
