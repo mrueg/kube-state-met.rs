@@ -47,3 +47,28 @@ jobs:
             target/release/examples/gzip_levels body.txt 5
             (cd tools/gzip-levels && go run . ../../body.txt 5)
           } | tee -a "$GITHUB_STEP_SUMMARY"
+  bodies:
+    # klauspost levels 2-5 on bodies of different shape (tools/gzip-levels/bodies.sh).
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/gzip-levels/go.mod
+          cache-dependency-path: tools/gzip-levels/go.sum
+      - run: cargo build --release -q -p kube-state-metrics -p fake-apiserver --bins
+      - run: tools/gzip-levels/bodies.sh --kind bodies
+      - name: compare
+        run: |
+          {
+            echo "### klauspost levels on different bodies ($(nproc) CPUs, $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2))"
+            echo
+            echo "| compressor | level | size (MB) | ratio | time (ms) | MB/s |"
+            echo "|---|---|---|---|---|---|"
+            for f in bodies/*.txt; do
+              echo "| **$(basename "$f" .txt)**, $(awk -v b="$(wc -c < "$f")" 'BEGIN { printf "%.1f MB", b / 1e6 }') | | | | | |"
+              (cd tools/gzip-levels && go run . -levels 2,3,4,5 -std=false "../../$f" 5)
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
