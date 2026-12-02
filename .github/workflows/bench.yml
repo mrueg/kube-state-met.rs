@@ -17,6 +17,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
+    # To measure another Go build than the ported commit: upstream at go-ref
+    # with the pull requests in go-prs merged in.
+    inputs:
+      go-ref:
+        description: kubernetes/kube-state-metrics ref to build (default the ported commit)
+        default: ''
+      go-prs:
+        description: upstream pull request numbers to merge in, space separated
+        default: ''
 concurrency:
   group: bench-${{ github.ref }}
   cancel-in-progress: true
@@ -38,8 +47,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: kubernetes/kube-state-metrics
-          ref: 46cd52ff39af128e15e64ffd8ba8c75eb6f5a213 # the ported commit
+          ref: ${{ inputs.go-ref || '46cd52ff39af128e15e64ffd8ba8c75eb6f5a213' }} # the ported commit
           path: kube-state-metrics-go
+          fetch-depth: ${{ inputs.go-prs && '0' || '1' }}
+      - name: go source
+        working-directory: kube-state-metrics-go
+        env:
+          PRS: ${{ inputs.go-prs }}
+        run: |
+          for pr in $PRS; do
+            git fetch -q origin "pull/$pr/head"
+            git -c user.name=bench -c user.email=bench@localhost merge -q --no-edit FETCH_HEAD
+          done
+          echo "Go: kubernetes/kube-state-metrics $(git rev-parse --short HEAD) (${{ inputs.go-ref || 'ported commit' }}${PRS:+ + PRs $PRS})" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-go@v7
         with:
@@ -79,8 +99,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: kubernetes/kube-state-metrics
-          ref: 46cd52ff39af128e15e64ffd8ba8c75eb6f5a213 # the ported commit
+          ref: ${{ inputs.go-ref || '46cd52ff39af128e15e64ffd8ba8c75eb6f5a213' }} # the ported commit
           path: kube-state-metrics-go
+          fetch-depth: ${{ inputs.go-prs && '0' || '1' }}
+      - name: go source
+        working-directory: kube-state-metrics-go
+        env:
+          PRS: ${{ inputs.go-prs }}
+        run: |
+          for pr in $PRS; do
+            git fetch -q origin "pull/$pr/head"
+            git -c user.name=bench -c user.email=bench@localhost merge -q --no-edit FETCH_HEAD
+          done
+          echo "Go: kubernetes/kube-state-metrics $(git rev-parse --short HEAD) (${{ inputs.go-ref || 'ported commit' }}${PRS:+ + PRs $PRS})" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-go@v7
         with:
