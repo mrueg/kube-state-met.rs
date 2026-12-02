@@ -22,13 +22,21 @@ jobs:
           cache-dependency-path: tools/gzip-levels/go.sum
       - run: cargo build --release -q -p kube-state-metrics -p fake-apiserver --example gzip_levels
       - name: capture a 10k-pod body
+        timeout-minutes: 10
         run: |
           pods=10000
-          target/release/fake-apiserver --listen 127.0.0.1:18443 --kubeconfig-out kc \
-            --generate "pods=$pods,deployments=$((pods/10)),replicasets=$((pods/5)),services=$((pods/20)),configmaps=$((pods/10)),secrets=$((pods/10)),jobs=$((pods/50))" &
-          until [ -f kc ]; do sleep 0.2; done
-          target/release/kube-state-metrics --kubeconfig kc --port 18080 --telemetry-port 18081 --host 127.0.0.1 --telemetry-host 127.0.0.1 &
-          until [ "$(curl -s 127.0.0.1:18080/metrics | grep -c '^kube_pod_info{')" -ge $pods ]; do sleep 0.5; done
+          target/release/fake-apiserver --listen 127.0.0.1:18443 --kubeconfig-out "$PWD/kc" \
+            --generate "pods=$pods,deployments=$((pods/10)),replicasets=$((pods/5)),services=$((pods/20)),configmaps=$((pods/10)),secrets=$((pods/10)),jobs=$((pods/50))" > fake.log 2>&1 &
+          until [ -s kc ]; do sleep 0.2; done
+          target/release/kube-state-metrics --kubeconfig "$PWD/kc" --port 18080 --telemetry-port 18081 \
+            --host 127.0.0.1 --telemetry-host 127.0.0.1 > ksm.log 2>&1 &
+          for i in $(seq 240); do
+            n=$(curl -s 127.0.0.1:18080/metrics | grep -c '^kube_pod_info{' || true)
+            [ "$n" -ge $pods ] && break
+            sleep 1
+          done
+          echo "pods in /metrics: $n"
+          if [ "$n" -lt $pods ]; then tail -30 fake.log ksm.log; exit 1; fi
           curl -s 127.0.0.1:18080/metrics -o body.txt
           ls -l body.txt
       - name: compare
