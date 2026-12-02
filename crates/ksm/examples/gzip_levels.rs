@@ -1,4 +1,4 @@
-//! Times zlib-rs at each level on a captured /metrics body, compressed the way
+//! Times zlib-rs at each level (1-9) on a captured /metrics body, compressed the way
 //! `pgzip` does it on one thread: 1 MiB chunks, each primed with the 32 KiB
 //! before it and ended with a sync flush, one compressor reset per chunk.
 //! Usage: cargo run --release --example gzip_levels -- BODY [ROUNDS]
@@ -42,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("body: {:.1} MB, best of {rounds}", body.len() as f64 / 1e6);
     println!("| compressor | level | size (MB) | ratio | time (ms) | MB/s |");
     println!("|---|---|---|---|---|---|");
-    for level in 1..=6 {
+    for level in 1..=9 {
         let mut best = Duration::MAX;
         let mut size = 0;
         for _ in 0..rounds {

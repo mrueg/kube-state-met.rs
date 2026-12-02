@@ -50,7 +50,7 @@ func main() {
 		{"klauspost (Go KSM main)", "default", gzip.NewWriter(nil)},
 		{"compress/gzip (Go KSM 46cd52ff)", "default", stdgzip.NewWriter(nil)},
 	}
-	for l := 1; l <= 6; l++ {
+	for l := 1; l <= 9; l++ {
 		w, err := gzip.NewWriterLevel(nil, l)
 		if err != nil {
 			panic(err)
@@ -60,6 +60,17 @@ func main() {
 			level string
 			w     writer
 		}{"klauspost", strconv.Itoa(l), w})
+	}
+	for l := 1; l <= 9; l++ {
+		w, err := stdgzip.NewWriterLevel(nil, l)
+		if err != nil {
+			panic(err)
+		}
+		cases = append(cases, struct {
+			name  string
+			level string
+			w     writer
+		}{"compress/gzip", strconv.Itoa(l), w})
 	}
 	for _, c := range cases {
 		best := time.Duration(1<<63 - 1)

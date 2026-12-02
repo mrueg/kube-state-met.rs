@@ -1,8 +1,8 @@
 name: gzip-levels
 # Times the gzip compressors on a real 10k-pod /metrics body (the fake API
-# server's generated cluster, as in the bench workflow): zlib-rs at levels 1-6
+# server's generated cluster, as in the bench workflow): zlib-rs at levels 1-9
 # the way crates/ksm/src/pgzip.rs uses it, and Go's klauspost/compress and
-# compress/gzip (tools/gzip-levels). Run when choosing pgzip::LEVEL.
+# compress/gzip at their defaults and levels 1-9 (tools/gzip-levels). Run when choosing pgzip::LEVEL.
 on:
   workflow_dispatch:
   push:
