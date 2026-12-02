@@ -20,14 +20,14 @@ jobs:
         with:
           go-version-file: tools/gzip-levels/go.mod
           cache-dependency-path: tools/gzip-levels/go.sum
-      - run: cargo build --release -q -p kube-state-metrics -p fake-apiserver --example gzip_levels
+      - run: cargo build --release -q -p kube-state-metrics -p fake-apiserver --bins --example gzip_levels
       - name: capture a 10k-pod body
         timeout-minutes: 10
         run: |
           pods=10000
           target/release/fake-apiserver --listen 127.0.0.1:18443 --kubeconfig-out "$PWD/kc" \
             --generate "pods=$pods,deployments=$((pods/10)),replicasets=$((pods/5)),services=$((pods/20)),configmaps=$((pods/10)),secrets=$((pods/10)),jobs=$((pods/50))" > fake.log 2>&1 &
-          until [ -s kc ]; do sleep 0.2; done
+          for i in $(seq 300); do [ -s kc ] && break; sleep 0.2; done; [ -s kc ] || { cat fake.log; exit 1; }
           target/release/kube-state-metrics --kubeconfig "$PWD/kc" --port 18080 --telemetry-port 18081 \
             --host 127.0.0.1 --telemetry-host 127.0.0.1 > ksm.log 2>&1 &
           for i in $(seq 240); do
