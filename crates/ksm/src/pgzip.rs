@@ -167,7 +167,29 @@ fn deflate_chunk(
     data: &[u8],
     flush: FlushCompress,
 ) -> io::Result<Vec<u8>> {
-    let mut c = Compress::new(level, false);
+    COMPRESSOR.with_borrow_mut(|slot| {
+        if slot.as_ref().is_some_and(|(l, _)| *l != level) {
+            *slot = None;
+        }
+        let (_, c) = slot.get_or_insert_with(|| (level, Compress::new(level, false)));
+        c.reset();
+        deflate_with(c, dict, data, flush)
+    })
+}
+
+thread_local! {
+    /// One compressor per thread, reset between chunks: a new one allocates
+    /// and clears several hundred KB of state, about 80 times per 10k-pod scrape.
+    static COMPRESSOR: std::cell::RefCell<Option<(Compression, Compress)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn deflate_with(
+    c: &mut Compress,
+    dict: &[u8],
+    data: &[u8],
+    flush: FlushCompress,
+) -> io::Result<Vec<u8>> {
     if !dict.is_empty() {
         c.set_dictionary(dict).map_err(io::Error::other)?;
     }

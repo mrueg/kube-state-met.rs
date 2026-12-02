@@ -70,6 +70,8 @@ pub struct WatchSettings {
     pub object_limit: i64,
     pub metrics: ListWatchMetrics,
     pub cancel: CancellationToken,
+    /// Returns memory to the OS after the stores' first initial syncs.
+    pub release: crate::release::MemoryReleaser,
 }
 
 /// The events of a store's objects: kube-runtime's watcher, or with
@@ -190,6 +192,7 @@ pub async fn drive<K, T, S>(
     let mut rendering: std::collections::VecDeque<Batch> = std::collections::VecDeque::new();
     // With an object limit the lister counts its own lists and watches.
     let limit_mode = s.object_limit > 0;
+    let mut synced = false;
     let mut backoff = Backoff::default();
     if limit_mode {
         s.metrics
@@ -235,6 +238,10 @@ pub async fn drive<K, T, S>(
                     s.metrics.watch_total.inc(&["success", go_type]);
                 }
                 store.replace(std::mem::take(&mut buffer));
+                if !synced {
+                    synced = true;
+                    s.release.schedule();
+                }
             }
             Ok(watcher::Event::Apply(obj)) => {
                 if let Some(uid) = keep(&obj, false) {

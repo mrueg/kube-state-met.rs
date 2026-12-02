@@ -26,7 +26,8 @@ axum = "0.8"
 tracing = "0.1"
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# deny, not forbid: crates/ksm/src/release.rs calls glibc's malloc_trim.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

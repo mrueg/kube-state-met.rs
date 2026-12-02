@@ -374,6 +374,7 @@ pub async fn run(
         object_limit: opts.object_limit,
         metrics: m.list_watch.clone(),
         cancel: stores_cancel.child_token(),
+        release: crate::release::MemoryReleaser::spawn(stores_cancel.child_token()),
     };
     let shard_ctl = ShardControl {
         builder: Arc::new(builder),

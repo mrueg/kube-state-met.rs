@@ -15,6 +15,7 @@ mod logging;
 mod options;
 mod pgzip;
 mod process;
+mod release;
 mod reload;
 mod server;
 mod telemetry;
