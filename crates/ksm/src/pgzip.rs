@@ -20,6 +20,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// compress/flate, which spends 0.53s on a 10k-pod body (83 MB); zlib-rs at 6
 /// spends 0.65s and at 5 spends 0.47s, for output 0.4% larger than its 6 and
 /// 1.8% larger than Go's.
+///
+/// kube-state-metrics has used klauspost/compress since upstream 7a5a08d0. On
+/// an 83 MB 10k-pod body (the gzip-levels workflow) its default gives 11.98 MB
+/// in 303 ms; zlib-rs at 5 gives 11.82 MB in 371 ms, at 3 12.39 MB in 300 ms,
+/// at 2 12.64 MB in 219 ms. Level 5 is kept: the smaller body over the CPU.
 pub const LEVEL: Compression = Compression::new(5);
 
 /// Most chunks compressed at once by one response.
