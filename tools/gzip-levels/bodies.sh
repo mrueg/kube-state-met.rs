@@ -8,8 +8,10 @@
 #   fake-no-pods       every generated resource but pods
 #   kind               (--kind) a kind + kwok cluster with 10k pods
 #                      (tools/kind-kwok-bench/cluster.sh, one control plane)
-# Usage: tools/gzip-levels/bodies.sh [--kind] DIR
-# Needs: target/release/{kube-state-metrics,fake-apiserver}, curl; kind, kubectl, docker for --kind.
+# Usage: [KSM=BINARY] tools/gzip-levels/bodies.sh [--kind] DIR
+# KSM is the kube-state-metrics binary that serves /metrics (default: this
+# repository's build; the Go one takes the same flags).
+# Needs: target/release/fake-apiserver, curl; kind, kubectl, docker for --kind.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -17,7 +19,7 @@ kind=0
 if [[ "${1:-}" == "--kind" ]]; then kind=1; shift; fi
 out="$(mkdir -p "$1" && cd "$1" && pwd)"
 PODS=10000
-ksm=target/release/kube-state-metrics
+ksm="${KSM:-target/release/kube-state-metrics}"
 pids=()
 trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT
 
