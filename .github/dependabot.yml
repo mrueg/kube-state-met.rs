@@ -18,7 +18,7 @@ updates:
   # The Go side tools. tools/golden-go/* stay pinned to what the reference
   # checkout uses, so the goldens keep matching it.
   - package-ecosystem: gomod
-    directories: [/tools/bench, /tools/devtool]
+    directories: [/tools/bench, /tools/devtool, /tools/gzip-levels]
     schedule:
       interval: weekly
   # Base images of the Dockerfile (zig is pinned by version and checksum in it).

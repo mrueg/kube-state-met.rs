@@ -29,11 +29,11 @@ jobs:
       - run: cargo install rust-anything --locked
       - run: tools/app-cases/record.sh replay
   go-tools:
-    # The Go side tools (tools/bench, tools/devtool): stdlib only.
+    # The Go side tools (tools/bench, tools/devtool, tools/gzip-levels).
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        module: [tools/bench, tools/devtool]
+        module: [tools/bench, tools/devtool, tools/gzip-levels]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
