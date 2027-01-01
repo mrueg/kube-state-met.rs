@@ -2,7 +2,7 @@
 #   docker buildx build --platform linux/amd64,linux/arm64 -t kube-state-metrics-rs .
 # The build stage runs on the build host and cross-compiles with cargo-zigbuild
 # (zig is the C compiler for ring and the linker), so no emulation is needed.
-FROM --platform=$BUILDPLATFORM rust:1.100-bookworm AS build
+FROM --platform=$BUILDPLATFORM rust:1.101-bookworm AS build
 ARG TARGETARCH
 # zig 0.15.1 from ziglang.org, checked against the published SHA-256 for the
 # build host's architecture (https://ziglang.org/download/index.json).
